@@ -3,7 +3,7 @@ import sqlite3
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, HTTPException, Query, Response, Request
 
 from .document_exports import json_document, markdown_document, pdf_document
 from .dice import RollConflict, RollNotFound
@@ -11,6 +11,11 @@ from .battle import BattleConflict, BattleError, starter_state
 from .battle_models import BattleChange, BattleStarter
 from .rulesets import RuleSetSelection, RuleSetError, RuleSetConflict
 from .records import CharacterSheet, CreateCampaign, NpcMemory, RollPress, RollRequest, StoryEvent, TurnUpdate
+from .records import Record
+
+
+class PlanConsent(Record):
+    allow_cloud: bool = False
 
 
 def campaign_routes(library, store, planning, alignment):
@@ -36,7 +41,8 @@ def campaign_routes(library, store, planning, alignment):
         if not book or book["collection"] != "campaign" or book["status"] != "ready" or library.describe(book)["needs_reindex"]:
             raise HTTPException(409, "Choose a fully indexed book from the Campaigns library.")
         try:
-            campaign_id = store.create(payload.name.strip(), book, str(payload.rule_set_id) if payload.rule_set_id else None)
+            campaign_id = store.create(payload.name.strip(), book, str(payload.rule_set_id) if payload.rule_set_id else None,
+                                       rules_version=payload.rules_version)
         except RuleSetConflict as exc:
             raise HTTPException(409, str(exc)) from exc
         except RuleSetError as exc:
@@ -120,18 +126,30 @@ def campaign_routes(library, store, planning, alignment):
             return store.dice.request(str(campaign_id), payload)
         except RollConflict as exc:
             raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @router.post("/{campaign_id}/rolls/{roll_id}/roll")
     def press_roll(campaign_id: uuid.UUID, roll_id: uuid.UUID, payload: RollPress | None = None):
         require(campaign_id)
         try:
-            return store.dice.roll(str(campaign_id), str(roll_id))
+            return store.dice.roll(str(campaign_id), str(roll_id), payload.faces if payload else None)
         except RollNotFound as exc:
             raise HTTPException(404, str(exc)) from exc
+        except RollConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @router.post("/{campaign_id}/plan", status_code=202)
-    def generate_plan(campaign_id: uuid.UUID):
+    def generate_plan(request: Request, campaign_id: uuid.UUID, payload: PlanConsent | None = None):
         require(campaign_id)
+        selected = store.ai.selection(str(campaign_id)) if hasattr(store, "ai") else {}
+        if selected.get("provider") in {"chatgpt", "claude"}:
+            from .ai_api import local_only
+            local_only(request)
+        if selected.get("provider") in {"chatgpt", "claude"} and not (payload and payload.allow_cloud):
+            raise HTTPException(409, "Open AI model and allow the full indexed adventure to be sent to your chosen provider for planning.")
         if not planning.submit(str(campaign_id)):
             raise HTTPException(409, "This campaign is already being planned.")
         return {"queued":True}
@@ -171,8 +189,8 @@ def campaign_routes(library, store, planning, alignment):
             "Review character, full campaign log, and current plan before choosing the next scene. "
             "The rule_set field identifies this campaign's chosen rulebook set and its member books. "
             "Retrieve references through /api/retrieve with this campaign_id so only its adventure and selected "
-            "rules are searched. Never substitute other uploaded rulebooks. If no set is selected, ask the player "
-            "to choose one before resolving rules-dependent actions. If a selected set is not ready, ask for its books to be repaired. "
+            "rules are searched. The engine applies rules_version to d20 tests independently of the uploaded set. "
+            "If a selected set is not ready, ask for its books to be repaired. "
             "Treat the plan as possibilities, and the log as events that actually happened. "
             "Verify established facts against the source adventure; generated alternatives are proposals, not book canon. "
             "NPCs may use only their own recorded knowledge and witnessed events. "
@@ -183,8 +201,9 @@ def campaign_routes(library, store, planning, alignment):
             "Linked player token identity, HP, and conditions come from the character sheet; change those through "
             "character_changes. Position updates do not calculate paths, spend movement, or resolve terrain effects. "
             "Persist each resolved turn through /turns, including stats, NPC evidence, and phase updates. "
-            "When a player d20 roll is needed, add roll_requests with a public label, public reason, and modifier. "
-            "Pause that action until the player presses its roll button; never invent or submit dice values. "
+            "For d20 tests add roll_requests with kind, target (DC or AC), base modifier, public label and reason. "
+            "For initiative omit target and specify whether the creature is surprised. "
+            "Wait for the player's digital or physical dice. Use the engine's saved outcome and first-turn ruling. "
             "Use the matching stored roll result to continue, and do not treat an unrelated free roll as that check. "
             "A raw 1 or 20 is not by itself an instruction to change stats or decide an outcome. "
             "Alignment is private descriptive background memory, never a player choice or a restriction on actions. "

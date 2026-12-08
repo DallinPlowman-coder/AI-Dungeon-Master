@@ -120,7 +120,8 @@ class CampaignPlanning:
             campaign = self.store.get(campaign_id)
             if campaign is None:
                 return
-            status = self.provider.status()
+            provider = self.provider_for_campaign(campaign_id) if hasattr(self, "provider_for_campaign") else self.provider
+            status = provider.status()
             if not status["ready"]:
                 self.store.planning(campaign_id, plan_status="needs_setup", plan_detail=status["message"])
                 return
@@ -140,10 +141,10 @@ class CampaignPlanning:
                 if self.store.get(campaign_id) is None:
                     return
                 material = "\n\n".join(f"[C{chunk['id']}] {chunk['source_label']}\n{chunk['text']}" for chunk in batch)
-                signature = hashlib.sha256(("plan-v1:" + self.library.settings.planning_model + material).encode()).hexdigest()
+                signature = hashlib.sha256(("plan-v2:" + status.get("provider", "ollama") + status["model"] + material).encode()).hexdigest()
                 digest = self.store.reading(campaign_id, signature)
                 if digest is None:
-                    digest = self.provider.generate(
+                    digest = provider.generate(
                         "Read this complete section of an adventure. Summarize its established facts, hooks, "
                         "NPC motivations, prerequisites, and possible events. Do not add unsupported facts.",
                         material, ReadingDigest)
@@ -172,7 +173,7 @@ class CampaignPlanning:
                     if self.store.get(campaign_id) is None:
                         return
                     material = [{key:value for key, value in note.items() if key != "source_ids"} for note in group]
-                    digest = self.provider.generate("Combine these section summaries without losing major hooks, "
+                    digest = provider.generate("Combine these section summaries without losing major hooks, "
                                                     "NPC agendas, prerequisites, or endings. Keep the summary concise.",
                                                     json.dumps(material), ReadingDigest)
                     reduced.append({**digest, "source_ids":list(dict.fromkeys(
@@ -184,7 +185,7 @@ class CampaignPlanning:
                 return
             self.store.planning(campaign_id, plan_status="synthesizing", plan_progress=80,
                                 plan_detail="Planning the full arc, branches, milestones, and endings")
-            generated = self.provider.generate(
+            generated = provider.generate(
                 "Plan the ENTIRE campaign from this adventure's complete reading notes. Use ordered phases from "
                 "the opening situation through possible endings. Include goals, scene options, branching choices, "
                 "prerequisites, NPC agendas, and completion conditions. Treat events as possibilities, never history. "
@@ -198,7 +199,7 @@ class CampaignPlanning:
                     raise PlanningError("The model cited a source that was not in the book. Retry planning.")
                 phase.update(id=f"phase-{index + 1}", status="planned")
             generated.update(source_book={"id":book["id"], "title":book["title"], "sha256":book["sha256"]},
-                             sources=source_ids, model=self.library.settings.planning_model,
+                             sources=source_ids, model=status["model"], provider=status.get("provider", "ollama"),
                              generation_notice="AI-generated roadmap. Branches and endings are possibilities; verify established facts against the source book.",
                              coverage={"passages_read":read, "total_passages":len(chunks), "complete":read == len(chunks)})
             self.store.save_plan(campaign_id, generated)

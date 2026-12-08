@@ -23,6 +23,11 @@ from .campaign_api import campaign_routes
 from .planning import CampaignPlanning
 from .alignment import AlignmentTracking
 from .rulesets import RuleSetInput, RuleSetEdit, RuleSetError, RuleSetConflict
+from .ai_providers import Providers
+from .dm import DungeonMaster
+from .ai_api import ai_routes
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.exceptions import RequestValidationError
 
 
 STATIC = Path(__file__).parent / "static"
@@ -76,12 +81,16 @@ class MoveBookRequest(BaseModel):
     collection: BookCollection
 
 
-def create_app(settings: Settings | None = None, embeddings=None, planning_provider=None):
+def create_app(settings: Settings | None = None, embeddings=None, planning_provider=None, ai_transport=None):
     settings = settings or Settings.from_env()
     library = Library(settings, embeddings)
     campaigns = CampaignStore(library.db, library.rule_sets)
     planning = CampaignPlanning(library, campaigns, planning_provider)
     alignment = AlignmentTracking(campaigns.alignment, planning.provider)
+    providers = Providers(settings, ai_transport)
+    dm = DungeonMaster(library, campaigns, providers)
+    campaigns.ai = dm
+    planning.provider_for_campaign = lambda campaign_id:dm.planner(campaign_id, planning.provider)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -94,6 +103,7 @@ def create_app(settings: Settings | None = None, embeddings=None, planning_provi
         try:
             library.start()
             campaigns.initialize()
+            dm.initialize()
             planning.start()
             alignment.start()
             yield
@@ -108,9 +118,20 @@ def create_app(settings: Settings | None = None, embeddings=None, planning_provi
     app.state.campaigns = campaigns
     app.state.planning = planning
     app.state.alignment = alignment
+    app.state.ai_providers, app.state.dm = providers, dm
     app.include_router(campaign_routes(library, campaigns, planning, alignment))
+    app.include_router(ai_routes(providers, dm, campaigns))
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]", "testserver"])
     app.add_middleware(UploadLimitMiddleware, max_bytes=settings.max_upload_bytes + 1024 * 1024)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request, exc):
+        # Pydantic's default error contains the submitted input, including mistyped API keys.
+        if request.url.path.startswith("/api/ai/"):
+            return JSONResponse({"detail":"Check the connection fields and try again."}, status_code=422)
+        from fastapi.exception_handlers import request_validation_exception_handler
+        return await request_validation_exception_handler(request, exc)
 
     @app.middleware("http")
     async def local_app_headers(request: Request, call_next):
@@ -121,9 +142,9 @@ def create_app(settings: Settings | None = None, embeddings=None, planning_provi
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        if request.url.path.startswith("/static/") or request.url.path in {"/", "/materials", "/campaigns", "/campaign-docs"}:
+        if request.url.path.startswith("/static/") or request.url.path in {"/", "/materials", "/campaigns", "/campaign-docs", "/ai"}:
             response.headers["Cache-Control"] = "no-cache"
-        if request.url.path.startswith("/api/campaigns"):
+        if request.url.path.startswith(("/api/campaigns", "/api/ai", "/auth/")):
             response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self'; "
@@ -144,6 +165,10 @@ def create_app(settings: Settings | None = None, embeddings=None, planning_provi
     @app.get("/materials", include_in_schema=False)
     def materials():
         return FileResponse(STATIC / "materials.html")
+
+    @app.get("/ai", include_in_schema=False)
+    def ai_settings():
+        return FileResponse(STATIC / "ai.html")
 
     @app.get("/campaign-docs", include_in_schema=False)
     def campaign_documents():

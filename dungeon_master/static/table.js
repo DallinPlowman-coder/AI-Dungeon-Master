@@ -13,7 +13,7 @@ q("#open-docs").addEventListener("click", () => openCampaignDocs());
 q("#close-docs").addEventListener("click", () => q("#records-dialog").close());
 document.querySelectorAll("[data-open-doc]").forEach((button) => button.addEventListener("click", () => openCampaignDocs(button.dataset.openDoc)));
 
-function tableHasDraft() { return Boolean(q("#table-entry").value.trim()); }
+function tableHasDraft() { return Boolean(q("#table-entry").value.trim()) || (typeof dmTurnBusy !== "undefined" && dmTurnBusy); }
 function tableLines(value) { return String(value || "").split("\n").map((line) => line.replace(/^\s*[-*]\s+/, "").trim()).filter(Boolean); }
 function tableItems(items, empty) { return items.length ? items.map((item) => `<div class="rail-item">${esc(item)}</div>`).join("") : `<p class="rail-empty">${empty}</p>`; }
 
@@ -41,9 +41,13 @@ function renderTableCharacter() {
   q("#rail-name").textContent = c.name || "Your character";
   q("#portrait-initials").textContent = c.name ? c.name.split(/\s+/).map((word) => word.match(/[\p{L}\p{N}]/u)?.[0]).filter(Boolean).slice(0, 2).join("").toUpperCase() : "✧";
   q("#rail-identity").textContent = [c.class_name, `Level ${c.level}`, c.ancestry, characterDirty ? "Unsaved draft" : ""].filter(Boolean).join(" · ");
-  q("#rail-vitals").innerHTML = `<div class="vital-stat hp"><strong>${c.hp_current}<small> / ${c.hp_max}</small></strong><span>HP</span></div><div class="vital-stat"><strong>${c.armor_class}</strong><span>AC</span></div><div class="vital-stat"><strong>${c.speed}<small> ft</small></strong><span>Speed</span></div>`;
-  q("#rail-conditions").hidden = !c.conditions.length;
-  q("#rail-conditions").textContent = c.conditions.join(" · ");
+  const maxHP = characterDirty ? c.hp_max : current.derived.effective_hp_max;
+  const speed = characterDirty ? c.speed : current.derived.effective_speed;
+  q("#rail-vitals").innerHTML = `<div class="vital-stat hp"><strong>${Math.min(c.hp_current, maxHP)}<small> / ${maxHP}</small></strong><span>HP</span></div><div class="vital-stat"><strong>${c.armor_class}</strong><span>AC</span></div><div class="vital-stat"><strong>${speed}<small> ft</small></strong><span>Speed</span></div>`;
+  const conditions = [...c.conditions];
+  if (c.exhaustion) conditions.push(current.derived.dead_from_exhaustion ? "Dead from exhaustion" : `Exhaustion ${c.exhaustion}`);
+  q("#rail-conditions").hidden = !conditions.length;
+  q("#rail-conditions").textContent = conditions.join(" · ");
   q("#rail-abilities").innerHTML = abilities.map((ability) => `<div class="rail-ability"><span><abbr title="${title(ability)}">${abilityNames[ability]}</abbr></span><strong aria-label="${title(ability)} score">${c.abilities[ability]}</strong><small aria-label="${title(ability)} modifier">${bonus(Math.floor((c.abilities[ability] - 10) / 2))}</small></div>`).join("");
   q("#rail-proficiency").textContent = `${bonus(c.proficiency_bonus)} bonus`;
   const trained = [...new Set([...c.skill_proficiencies, ...c.skill_expertise])];
@@ -76,15 +80,17 @@ function renderTable() {
     loadTableImages(current.id);
   }
   renderTableCharacter();
+  if (typeof renderDMComposer === "function") renderDMComposer();
   if (typeof renderDice === "function") renderDice();
   if (typeof renderBattle === "function") renderBattle();
   if (typeof renderCampaignRules === "function") renderCampaignRules();
+  const dialogue = new Map((current.ai?.dialogue || []).map((turn) => [turn.event_id, turn]));
   const key = current.events.map((event) => event.id).join(",");
   if (key === tableFeedKey) return;
   const feed = q("#story-feed"), follow = tableFeedKey === null || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
   const scroll = feed.scrollTop;
   tableFeedKey = key;
-  feed.innerHTML = current.events.length ? current.events.map((event) => `<article class="story-entry"><span class="story-entry-mark" aria-hidden="true">✧</span><div><div class="story-entry-meta"><span>Session ${event.session}</span><span aria-hidden="true">·</span><span>${esc(event.kind)}</span>${event.world_time ? `<span aria-hidden="true">·</span><span>${esc(event.world_time)}</span>` : ""}</div><h2>${esc(event.title)}</h2><p>${esc(event.summary)}</p>${typeof renderDiceEvent === "function" ? renderDiceEvent(event) : ""}${event.details ? `<details><summary>Read the full scene</summary><p>${esc(event.details)}</p></details>` : ""}</div></article>`).join("") : '<div class="story-empty"><span aria-hidden="true">✧</span><h2>Every story begins somewhere.</h2><p>Your recorded scenes and choices will appear here. Write the first entry below, or open your campaign docs.</p></div>';
+  feed.innerHTML = current.events.length ? current.events.map((event) => `<article class="story-entry"><span class="story-entry-mark" aria-hidden="true">✧</span><div><div class="story-entry-meta"><span>Session ${event.session}</span><span aria-hidden="true">·</span><span>${esc(event.kind)}</span>${event.world_time ? `<span aria-hidden="true">·</span><span>${esc(event.world_time)}</span>` : ""}</div><h2>${esc(event.title)}</h2>${dialogue.get(event.id)?.message ? `<div class="player-action">${esc(dialogue.get(event.id).message)}</div>` : ""}<p>${esc(event.summary)}</p>${dialogue.has(event.id) ? `<div class="dm-model-credit">Dungeon Master · ${esc(dialogue.get(event.id).model)}</div>` : ""}${typeof renderDiceEvent === "function" ? renderDiceEvent(event) : ""}${event.details ? `<details><summary>Read the full scene</summary><p>${esc(event.details)}</p></details>` : ""}</div></article>`).join("") : '<div class="story-empty"><span aria-hidden="true">✧</span><h2>Every story begins somewhere.</h2><p>Your recorded scenes and choices will appear here. Choose your AI model, then describe your first action below. Journal mode is available for manual entries.</p></div>';
   feed.scrollTop = follow ? feed.scrollHeight : scroll;
 }
 q("#battle-map").addEventListener("toggle", () => {
@@ -96,6 +102,7 @@ q("#table-entry-form").addEventListener("submit", async (event) => {
   if (!current) return;
   const input = q("#table-entry"), text = input.value.trim(), button = event.submitter || q(".composer-send");
   if (!text) return;
+  if (q("#table-mode").value === "play") return sendDMMessage(text);
   const campaignId = current.id;
   if (!tableEntryPending || tableEntryPending.text !== text || tableEntryPending.campaignId !== campaignId) tableEntryPending = {key:crypto.randomUUID(), text, campaignId};
   const pending = tableEntryPending;

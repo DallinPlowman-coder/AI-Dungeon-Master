@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#171419">
+  <title>AI Models · AI Dungeon Master</title>
+  <link rel="icon" href="/static/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/home.css"><link rel="stylesheet" href="/static/ai.css">
+  <script src="/static/ai.js" defer></script>
+</head>
+<body class="portal-page ai-page">
+  <header class="portal-header"><a href="/" class="portal-brand" aria-label="Dungeon Master home"><img src="/static/mark.svg" width="34" height="36" alt=""><span>DUNGEON <b>MASTER</b><small>YOUR ADVENTURE AWAITS</small></span></a><nav class="portal-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/materials">Upload Materials</a><a href="/campaign-docs">Campaign Docs</a><a href="/ai" aria-current="page">AI Models</a></nav><span class="portal-local">Connections stay on this device</span></header>
+  <main class="portal-main">
+    <div class="ai-intro"><span class="eyebrow">A VOICE FOR YOUR WORLD</span><h1>Your DM.<br>Your <em>model.</em></h1><p>Bring your own AI connection. Choose a different model for each campaign, and keep the story you've already built.</p></div>
+    <p id="ai-notice" class="banner" role="status" hidden></p>
+    <section aria-labelledby="connections-title"><div class="portal-section-heading"><div><span class="section-index">01 / CONNECT YOUR AI</span><h2 id="connections-title">A seat at the table.</h2></div></div><div id="connection-list" class="connection-grid" aria-live="polite"><p>Loading connections…</p></div></section>
+    <section class="campaign-ai-panel" aria-labelledby="campaign-ai-title"><div><span class="section-index">02 / CHOOSE YOUR DUNGEON MASTER</span><h2 id="campaign-ai-title">One campaign. Your choice.</h2><p>Switching models keeps your campaign log, character, plan, and saved rolls.</p></div>
+      <form id="campaign-ai-form"><div class="ai-form-grid"><label>Campaign<select id="ai-campaign" required><option value="">Loading campaigns…</option></select></label><label>Provider<select id="ai-provider"><option value="">Journal only · no AI</option><option value="chatgpt">ChatGPT · your plan</option><option value="claude">Claude · API billing</option><option value="ollama">Local Ollama</option></select></label><label>Model<select id="ai-model" disabled><option value="">Choose a provider first</option></select></label></div><p id="ai-model-notice" class="ai-help" role="status"></p><p class="ai-help">Cloud play sends relevant book excerpts, character details, private DM context, and recent story history to your chosen provider. Your books and save files remain stored here. Existing ChatGPT chats aren't imported.</p><div class="ai-actions"><button type="submit" id="save-ai-model" class="game-button" disabled>Save campaign model <span aria-hidden="true">→</span></button><a id="return-to-campaign" class="text-link" hidden>Return to adventure ↗</a></div></form>
+      <details id="ai-plan-section" class="ai-plan"><summary>Prepare the campaign plan</summary><p id="ai-plan-status" class="ai-help"></p><p class="ai-help">The planner reads the entire indexed adventure in sections. A cloud model receives that full indexed text. Your existing plan stays available until a new one is ready.</p><label id="cloud-plan-consent" class="ai-consent" hidden><input id="allow-cloud-plan" type="checkbox"> Allow my saved cloud model to read the full indexed adventure for this plan.</label><button id="ai-generate-plan" type="button" class="secondary-button" disabled>Generate with saved model</button></details>
+    </section>
+    <p class="ai-footnote">This is a personal, local installation. Each person running their own copy connects their own accounts. Shared hosting and multiplayer accounts are still future work.</p>
+    <footer class="portal-footer"><span>AI DUNGEON MASTER</span><a href="/">← Your campaigns</a><a href="https://developers.openai.com/siwc/quickstart" target="_blank" rel="noopener">ChatGPT connection details ↗</a></footer>
+  </main>
+</body>
+</html>

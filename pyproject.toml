@@ -20,6 +20,7 @@ dependencies = [
   "filelock>=3.10,<5",
   "httpx>=0.28,<1",
   "reportlab>=4.4,<5",
+  "PyJWT[crypto]>=2.10,<3",
 ]
 
 [project.optional-dependencies]

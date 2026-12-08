@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .battle_models import BattleChange
+from .rules.data import RulesVersion, TestKind
 
 
 Text = Annotated[str, Field(max_length=12000)]
@@ -69,6 +70,7 @@ class CharacterSheet(Record):
     skill_proficiencies: list[Name] = Field(default_factory=list, max_length=18)
     skill_expertise: list[Name] = Field(default_factory=list, max_length=18)
     conditions: list[Name] = Field(default_factory=list, max_length=30)
+    exhaustion: int = Field(0, ge=0, le=6, strict=True)
     attacks: Text = ""
     inventory: Text = ""
     currency: Text = ""
@@ -152,11 +154,17 @@ class RollRequest(Record):
     label: Annotated[str, Field(min_length=1, max_length=120)]
     reason: Annotated[str, Field(max_length=1200)] = ""
     modifier: int = Field(0, ge=-30, le=30, strict=True)
+    kind: TestKind | None = None
+    target: int | None = Field(None, strict=True)
+    advantage: bool = Field(False, strict=True)
+    disadvantage: bool = Field(False, strict=True)
+    surprised: bool = Field(False, strict=True)
     idempotency_key: UUID = Field(default_factory=uuid4)
 
 
 class RollPress(Record):
-    """A button press supplies no die value or modifier."""
+    """An empty press rolls digitally. Physical dice supply all raw faces."""
+    faces: list[Annotated[int, Field(ge=1, le=20, strict=True)]] | None = Field(None, min_length=1, max_length=2)
 
 
 class TurnUpdate(Record):
@@ -179,6 +187,7 @@ class CreateCampaign(Record):
     name: Annotated[str, Field(min_length=1, max_length=160)]
     source_book_id: UUID
     rule_set_id: UUID | None = None
+    rules_version: RulesVersion = "srd-5.1"
 
 
 class ReadingDigest(Record):

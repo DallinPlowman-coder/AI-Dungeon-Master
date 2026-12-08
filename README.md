@@ -89,24 +89,19 @@ This remains a local, single-user application. The DM/player split prevents acci
 
 ### Player d20 rolls
 
-Every requested player roll appears at the table with its reason, `1d20` formula, modifier, and a **Roll d20** button. The die animates on screen only after the player presses it, then shows the raw face and total. Results remain in the campaign log and downloads; **View roll** reopens a saved result. Reduced-motion preferences disable the tumble animation.
+Choose **SRD 5.1 (2014)** or **SRD 5.2.1 (2024)** when creating a campaign. The save keeps that edition permanently. Older saves and creation requests that omit `rules_version` use SRD 5.1. Uploaded rulebook groups remain selectable separately.
 
-The **Roll d20** shortcut handles the next pending check, or makes a free roll if none is waiting. **Campaign docs → Campaign log → Request a player d20 roll** can queue a check manually. Live AI conversation remains a future milestone; its turn contract can already queue these same buttons:
+The **Roll d20** shortcut handles the next pending request or makes a free roll. To request a test, use **Campaign docs → Campaign log → Request a player d20 roll**. The engine locks the target, effective modifier, and roll mode before the player chooses digital or physical dice. Advantage and disadvantage cancel. Attack rolls apply natural 1 and 20 outcomes. Ability checks and saves compare the total to the DC.
+
+For example, submit this to `POST /api/campaigns/{id}/rolls`, or include it in the `roll_requests` array of a turn:
 
 ```json
-{
-  "event": {"title": "The narrow bridge", "summary": "A rope bridge crosses the chasm."},
-  "roll_requests": [{
-    "label": "Dexterity check",
-    "reason": "Keep your balance while crossing the narrow bridge.",
-    "modifier": 3
-  }]
-}
+{"label": "Dexterity check", "kind": "ability_check", "target": 15, "modifier": 5}
 ```
 
-Submit that to `POST /api/campaigns/{id}/turns`. Requests commit atomically with the scene. Labels and reasons are public, so keep hidden information out of them. The future DM must wait for the matching stored result before resolving that action. It must not invent a dice value or substitute an unrelated free roll.
+Send `{}` to `POST /api/campaigns/{id}/rolls/{roll_id}/roll` for digital dice or `{"faces":[6]}` for a physical die. Advantage or disadvantage requires both raw faces. The result and journal entry commit together. A retry returns the saved roll. In this example a 6 totals 11 and misses.
 
-`POST /api/campaigns/{id}/rolls` also queues a request; reuse its `idempotency_key` when retrying creation. `POST /api/campaigns/{id}/rolls/{roll_id}/roll` accepts an empty body and generates an unbiased integer from 1 to 20 with Python's local `secrets` generator. The modifier is fixed when requested. Roll resolution and its log event commit together; repeat or concurrent presses return that same saved result. Pending checks and completed results survive restarts. Rolls do not automatically change HP or adjudicate success, failure, or critical outcomes.
+Checks use the saved character's exhaustion level when queued. The engine computes effective speed and maximum HP from the base sheet and rejects tests at exhaustion level 6. For initiative, use `kind: "initiative"`, omit the target, and supply `surprised: true` if applicable. The result records the first round the creature can act. The battle map still tracks turn order manually.
 
 ### Tactical battle map
 

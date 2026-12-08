@@ -15,7 +15,7 @@
 <body class="portal-page home-page">
   <header class="portal-header">
     <a href="/" class="portal-brand" aria-label="Dungeon Master home"><img src="/static/mark.svg" width="34" height="36" alt=""><span>DUNGEON <b>MASTER</b><small>YOUR ADVENTURE AWAITS</small></span></a>
-    <nav class="portal-nav" aria-label="Main navigation"><a href="/" data-nav="home">Home</a><a href="/materials">Upload Materials</a><a href="/campaign-docs" data-nav="documents">Campaign Docs</a></nav>
+    <nav class="portal-nav" aria-label="Main navigation"><a href="/" data-nav="home">Home</a><a href="/materials">Upload Materials</a><a href="/campaign-docs" data-nav="documents">Campaign Docs</a><a href="/ai">AI Models</a></nav>
     <span class="portal-local"><i aria-hidden="true"></i> Saved on this device</span>
   </header>
   <main class="portal-main">
@@ -44,7 +44,7 @@
   <dialog id="new-save-dialog" class="new-save-dialog" aria-labelledby="new-save-title">
     <div class="dialog-top"><div><span class="eyebrow">A NEW CHAPTER</span><h2 id="new-save-title">Start an adventure.</h2></div><button type="button" class="icon-button" id="close-new-save" aria-label="Close new campaign">×</button></div>
     <p>Choose an adventure book. Your campaign gets its own character, journal, relationships, and battle map.</p>
-    <form id="new-save-form"><label>Campaign name<input name="name" required maxlength="160" placeholder="Give this adventure a name…"></label><label>Campaign book<select name="source_book_id" required id="new-save-book"><option value="">Loading adventure books…</option></select></label><label>Rulebook set<select name="rule_set_id" id="new-save-rules"><option value="">No rulebook set selected</option></select></label><a href="/materials#rule-sets" class="text-link">Create or edit a rulebook set ↗</a><p id="new-save-help" class="muted" role="status"></p><div id="new-save-error" class="banner error" role="alert" hidden></div><div class="new-save-actions"><a href="/materials" class="text-link">Upload an adventure ↗</a><button type="submit" id="create-save" class="game-button" disabled>Create campaign <span aria-hidden="true">→</span></button></div></form>
+    <form id="new-save-form"><label>Campaign name<input name="name" required maxlength="160" placeholder="Give this adventure a name…"></label><label>Campaign book<select name="source_book_id" required id="new-save-book"><option value="">Loading adventure books…</option></select></label><label>Campaign rules (permanent)<select name="rules_version"><option value="srd-5.1">SRD 5.1 (2014)</option><option value="srd-5.2.1">SRD 5.2.1 (2024)</option></select></label><label>Rulebook set<select name="rule_set_id" id="new-save-rules"><option value="">No rulebook set selected</option></select></label><a href="/materials#rule-sets" class="text-link">Create or edit a rulebook set ↗</a><p id="new-save-help" class="muted" role="status"></p><div id="new-save-error" class="banner error" role="alert" hidden></div><div class="new-save-actions"><a href="/materials" class="text-link">Upload an adventure ↗</a><button type="submit" id="create-save" class="game-button" disabled>Create campaign <span aria-hidden="true">→</span></button></div></form>
   </dialog>
   <dialog id="delete-save-dialog" class="new-save-dialog delete-save-dialog" aria-labelledby="delete-save-title" aria-describedby="delete-save-description">
     <div class="dialog-top"><div><span class="eyebrow">REMOVE A SAVE FILE</span><h2 id="delete-save-title">Delete campaign?</h2></div></div>

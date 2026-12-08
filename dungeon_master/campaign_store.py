@@ -1,5 +1,6 @@
 import json
 import uuid
+from contextlib import nullcontext
 
 from .database import now
 from .alignment import AlignmentMemory
@@ -7,6 +8,7 @@ from .dice import CampaignDice
 from .battle import CampaignBattle
 from .records import CharacterSheet, NpcMemory, TurnUpdate
 from .rulesets import RuleSetConflict
+from .rules import EDITIONS
 
 
 class CampaignStore:
@@ -57,6 +59,12 @@ class CampaignStore:
                 db.execute("ALTER TABLE campaigns ADD COLUMN character_revision INTEGER NOT NULL DEFAULT 0")
             if "rule_set_id" not in {row["name"] for row in db.execute("PRAGMA table_info(campaigns)")}:
                 db.execute("ALTER TABLE campaigns ADD COLUMN rule_set_id TEXT REFERENCES rule_sets(id) ON DELETE SET NULL")
+            if "rules_version" not in {row["name"] for row in db.execute("PRAGMA table_info(campaigns)")}:
+                db.execute("""ALTER TABLE campaigns ADD COLUMN rules_version TEXT NOT NULL DEFAULT 'srd-5.1'
+                              CHECK (rules_version IN ('srd-5.1', 'srd-5.2.1'))""")
+            db.execute("""CREATE TRIGGER IF NOT EXISTS immutable_rules_version BEFORE UPDATE OF rules_version ON campaigns
+                          WHEN NEW.rules_version IS NOT OLD.rules_version
+                          BEGIN SELECT RAISE(ABORT, 'Campaign rules_version is immutable'); END""")
             self.alignment.initialize(db)
             self.dice.initialize(db)
             self.battle.initialize(db)
@@ -74,11 +82,11 @@ class CampaignStore:
         with self.db.connect() as db:
             saves = []
             for row in db.execute("""SELECT c.id, c.name, c.source_title, c.plan_status, c.plan_progress,
-                    c.character_json, c.created_at, c.updated_at, c.rule_set_id,
+                    c.character_json, c.created_at, c.updated_at, c.rule_set_id, c.rules_version,
                     r.name AS rule_set_name, r.revision AS rule_set_revision
                     FROM campaigns c LEFT JOIN rule_sets r ON r.id = c.rule_set_id
                     ORDER BY c.updated_at DESC, c.id"""):
-                save = {key:row[key] for key in ("id", "name", "source_title", "plan_status", "plan_progress", "created_at", "updated_at", "rule_set_id", "rule_set_name", "rule_set_revision")}
+                save = {key:row[key] for key in ("id", "name", "source_title", "plan_status", "plan_progress", "created_at", "updated_at", "rule_set_id", "rule_set_name", "rule_set_revision", "rules_version")}
                 character = json.loads(row["character_json"])
                 save["character"] = {key:character[key] for key in ("name", "class_name", "level")}
                 saves.append(save)
@@ -93,16 +101,16 @@ class CampaignStore:
             # Foreign keys remove only this save's records; source books remain in Materials.
             return db.execute("DELETE FROM campaigns WHERE id = ?", (campaign_id,)).rowcount == 1
 
-    def create(self, name, book, rule_set_id=None):
+    def create(self, name, book, rule_set_id=None, *, rules_version="srd-5.1"):
         campaign_id, stamp = str(uuid.uuid4()), now()
         with self.db.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if rule_set_id is not None:
                 self.rule_sets.require_ready(rule_set_id, db)
             db.execute("""INSERT INTO campaigns (id, name, source_book_id, source_title, source_sha256,
-                character_json, created_at, updated_at, rule_set_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                character_json, created_at, updated_at, rule_set_id, rules_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (campaign_id, name, book["id"], book["title"], book["sha256"],
-                 CharacterSheet().model_dump_json(), stamp, stamp, rule_set_id))
+                 CharacterSheet().model_dump_json(), stamp, stamp, rule_set_id, rules_version))
             self.alignment.create(db, campaign_id, 1)
         return campaign_id
 
@@ -177,10 +185,11 @@ class CampaignStore:
             db.execute("BEGIN IMMEDIATE")
             return self._save_npc(db, campaign_id, memory)
 
-    def turn(self, campaign_id, update: TurnUpdate):
+    def turn(self, campaign_id, update: TurnUpdate, connection=None):
         # The log, stats, NPC memory, and milestone changes commit together.
-        with self.db.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
+        with (self.db.connect() if connection is None else nullcontext(connection)) as db:
+            if connection is None:
+                db.execute("BEGIN IMMEDIATE")
             previous = db.execute("SELECT id FROM campaign_events WHERE campaign_id = ? AND idempotency_key = ?",
                                   (campaign_id, str(update.idempotency_key))).fetchone()
             if previous:
@@ -274,9 +283,14 @@ class CampaignStore:
         campaign["rule_set"] = self.rule_sets.get(campaign["rule_set_id"]) if campaign["rule_set_id"] else None
         campaign["events"] = self.events(campaign_id, player=not dm)
         campaign["npcs"] = self.npcs(campaign_id, player=not dm)
-        campaign["derived"] = CharacterSheet.model_validate(campaign["character"]).derived()
+        sheet = CharacterSheet.model_validate(campaign["character"])
+        exhaustion = EDITIONS[campaign["rules_version"]].effects(sheet.exhaustion)
+        campaign["derived"] = {**sheet.derived(), "effective_speed": exhaustion.speed(sheet.speed),
+                               "effective_hp_max": exhaustion.maximum_hp(sheet.hp_max), "dead_from_exhaustion": exhaustion.dead}
         campaign["rolls"] = self.dice.list(campaign_id, dm=dm)
         campaign["battle"] = self.battle.snapshot(campaign_id, character=campaign["character"])
+        if hasattr(self, "ai"):
+            campaign["ai"] = self.ai.public_state(campaign_id)
         if dm:
             campaign["alignment"] = self.alignment.context(campaign_id)
         if not dm:
