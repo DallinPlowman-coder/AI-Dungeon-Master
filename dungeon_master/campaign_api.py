@@ -10,7 +10,7 @@ from .dice import RollConflict, RollNotFound
 from .battle import BattleConflict, BattleError, starter_state
 from .battle_models import BattleChange, BattleStarter
 from .rulesets import RuleSetSelection, RuleSetError, RuleSetConflict
-from .records import CharacterSheet, CreateCampaign, NpcMemory, RollPress, RollRequest, StoryEvent, TurnUpdate
+from .records import CharacterSheet, CreateCampaign, InspirationSpend, NpcMemory, RollPress, RollRequest, StoryEvent, TurnUpdate
 from .records import Record
 
 
@@ -42,7 +42,7 @@ def campaign_routes(library, store, planning, alignment):
             raise HTTPException(409, "Choose a fully indexed book from the Campaigns library.")
         try:
             campaign_id = store.create(payload.name.strip(), book, str(payload.rule_set_id) if payload.rule_set_id else None,
-                                       rules_version=payload.rules_version)
+                                       rules_version=payload.rules_version, bg3_inspiration=payload.bg3_inspiration)
         except RuleSetConflict as exc:
             raise HTTPException(409, str(exc)) from exc
         except RuleSetError as exc:
@@ -105,6 +105,8 @@ def campaign_routes(library, store, planning, alignment):
     @router.post("/{campaign_id}/turns")
     def record_turn(campaign_id: uuid.UUID, payload: TurnUpdate):
         require(campaign_id)
+        if "inspiration" in payload.character_changes:
+            raise HTTPException(422, "Inspiration is awarded by the Dungeon Master.")
         try:
             result = store.turn(str(campaign_id), payload)
         except BattleConflict as exc:
@@ -134,6 +136,26 @@ def campaign_routes(library, store, planning, alignment):
         require(campaign_id)
         try:
             return store.dice.roll(str(campaign_id), str(roll_id), payload.faces if payload else None)
+        except RollNotFound as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except RollConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @router.post("/{campaign_id}/rolls/{roll_id}/roller/{action}")
+    def use_roller(campaign_id: uuid.UUID, roll_id: uuid.UUID, action: Literal["roll", "inspiration", "continue"],
+                   payload: RollPress | InspirationSpend):
+        require(campaign_id)
+        try:
+            cid, rid = str(campaign_id), str(roll_id)
+            if action == "roll" and isinstance(payload, RollPress):
+                return store.dice.roll(cid, rid, payload.faces, strict=True)
+            if action == "inspiration" and (isinstance(payload, InspirationSpend) or not payload.model_fields_set):
+                return store.dice.inspire(cid, rid, InspirationSpend.model_validate(payload.model_dump(exclude_unset=True)))
+            if action == "continue" and not payload.model_fields_set:
+                return store.dice.continue_check(cid, rid)
+            raise ValueError("Invalid roller action payload.")
         except RollNotFound as exc:
             raise HTTPException(404, str(exc)) from exc
         except RollConflict as exc:

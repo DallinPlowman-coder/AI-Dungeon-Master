@@ -205,6 +205,7 @@ portal("#new-save-form").addEventListener("submit", async (event) => {
   try {
     const values = Object.fromEntries(new FormData(event.target));
     values.rule_set_id ||= null;
+    values.bg3_inspiration = values.bg3_inspiration === "on";
     const save = await portalRequest("/api/campaigns", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});
     location.assign(playURL(save.id,"character"));
   } catch (error) { portal("#new-save-error").textContent = error.message; portal("#new-save-error").hidden = false; }

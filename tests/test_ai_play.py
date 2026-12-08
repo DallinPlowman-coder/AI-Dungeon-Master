@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 import threading
 import time
 import uuid
@@ -17,7 +18,7 @@ from dungeon_master.ai_providers import AIError, Providers
 from dungeon_master.config import Settings
 from dungeon_master.dm import DMAnswer, PlayerMessage
 from dungeon_master.main import create_app
-from test_campaign_records import TestPlanner, campaign
+from test_campaign_records import TestPlanner, campaign, wait_plan
 from test_rule_sets import group, rulebook
 
 
@@ -273,6 +274,8 @@ def test_requested_roll_waits_for_player_uses_canonical_modifier_and_resolves_on
     assert send(client, cid, "", roll_id=roll_id).status_code == 409
     result = client.post(f"/api/campaigns/{cid}/rolls/{roll_id}/roll", json={}).json()["roll"]["result"]
     client.network.answer = {"title":"Behind the cellar door", "narration":"The sound resolves into faint footsteps.", "check":None}
+    assert send(client, cid, "", roll_id=roll_id).status_code == 409
+    assert client.post(f"/api/campaigns/{cid}/rolls/{roll_id}/roller/continue", json={}).status_code == 200
     continued = send(client, cid, "", roll_id=roll_id)
     assert continued.status_code == 200, continued.text
     body = json.loads(client.network.generations[-1].content)
@@ -388,3 +391,89 @@ def test_ai_pages_assets_and_connection_errors_are_actionable(ai_client):
     for url in ["/", "/materials"]:
         assert 'href="/ai"' in client.get(url).text
     assert "Claude subscriptions cannot be connected directly" in client.get("/api/ai/connections").text
+
+
+@pytest.mark.parametrize(("edition", "bg3", "reroll"), [
+    ("srd-5.1", False, False),
+    ("srd-5.1", True, True),
+    ("srd-5.2.1", False, True),
+])
+def test_locked_roller_inspiration(ai_client, monkeypatch, edition, bg3, reroll):
+    client = ai_client
+    book = rulebook(client, "Roller adventure", collection="campaign")
+    created = client.post("/api/campaigns", json={"name": "Roller", "source_book_id": book,
+                                                "rules_version": edition, "bg3_inspiration": bg3})
+    assert created.status_code == 201
+    assert created.json()["bg3_inspiration"] is bg3
+    cid = created.json()["id"]
+    route = f"/api/campaigns/{cid}"
+    assert client.get(route).json()["roller"] is None
+    assert client.post(f"{route}/rolls/{uuid.uuid4()}/roller/roll", json={}).status_code == 404
+    legacy_id = client.post(route + "/rolls", json={"label": "Free die"}).json()["roll"]["id"]
+    assert client.post(f"{route}/rolls/{legacy_id}/roller/roll", json={}).status_code == 404
+    assert client.put(route + "/character", json={"inspiration": True}).status_code == 409
+    illicit = {"event": {"title": "Award", "summary": "Award"}, "character_changes": {"inspiration": True}}
+    assert client.post(route + "/turns", json=illicit).status_code == 422
+    assert client.put(route + "/rules", json={"bg3_inspiration": not bg3}).status_code == 422
+    with client.app.state.library.db.connect() as db, pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        db.execute("UPDATE campaigns SET bg3_inspiration=? WHERE id=?", (not bg3, cid))
+    wait_plan(client, cid)
+    select(client, cid)
+    assert client.put(route + "/character", json={"abilities": {"wisdom": 16},
+                      "skill_proficiencies": ["Perception"]}).status_code == 200
+    client.network.answer = {"title": "Listen", "narration": "A sound comes from below.",
+                             "award_inspiration": True, "check": {"kind": "skill", "key": "Perception",
+                             "label": "Perception Check", "reason": "Hear the footsteps.",
+                             "difficulty": 15, "advantage": reroll}}
+    first = send(client, cid)
+    assert first.status_code == 200, first.text
+    rid = first.json()["roll_id"]
+    url = f"{route}/rolls/{rid}/roller"
+    pending = client.get(route).json()["roller"]
+    assert pending["target"] == 15
+    assert pending["breakdown"] == [{"label": "Wisdom", "value": 3}, {"label": "Proficiency", "value": 2}]
+    assert pending["result"] is None
+    assert pending["inspiration_action"] == (None if reroll else "advantage")
+    assert client.post(url + "/continue", json={}).status_code == 409
+    if reroll:
+        assert client.post(url + "/inspiration", json={}).status_code == 409
+    else:
+        assert client.post(url + "/inspiration", json={}).json()["roller"]["mode"] == "advantage"
+        assert not client.get(route).json()["character"]["inspiration"]
+        assert client.post(url + "/inspiration", json={}).status_code == 409
+    assert client.post(url + "/roll", json={"faces": [21, 1]}).status_code == 422
+    assert client.post(url + "/roll", json={"faces": [12]}).status_code == 422
+    faces = iter([11, 5])
+    monkeypatch.setattr("dungeon_master.dice.secrets.randbelow", lambda _: next(faces))
+    rolled = client.post(url + "/roll", json={})
+    assert rolled.status_code == 200, rolled.text
+    shown = rolled.json()["roller"]
+    assert shown["result"]["faces"] == [12, 6] and shown["result"]["total"] == 17
+    assert client.get(route).json()["roller"] == shown
+    assert client.post(url + "/roll", json={}).status_code == 409
+    assert client.post(f"{route}/rolls/{rid}/roll", json={}).status_code == 409
+    assert send(client, cid, "", roll_id=rid).status_code == 409
+    assert len(client.network.generations) == 1
+    if reroll:
+        assert shown["inspiration_action"] == "reroll"
+        assert client.post(url + "/inspiration", json={"face": 3}).status_code == 422
+        replacement = client.post(url + "/inspiration", json={"die_index": 0, "face": 3})
+        assert replacement.status_code == 200, replacement.text
+        final = replacement.json()["roller"]
+        assert final["original"]["faces"] == [12, 6]
+        assert final["result"]["faces"] == [3, 6]
+        assert (final["result"]["total"], final["result"]["succeeded"]) == (11, False)
+        assert final["target"] == 15 and final["breakdown"] == pending["breakdown"]
+        assert not client.get(route).json()["character"]["inspiration"]
+    else:
+        final = shown
+        assert final["inspiration_action"] is None
+    assert client.get(route).json()["roller"] == final
+    assert client.post(url + "/inspiration", json={"die_index": 0, "face": 20}).status_code == 409
+    assert client.post(url + "/continue", json={}).status_code == 200
+    assert client.get(route).json()["roller"] is None
+    assert client.post(url + "/inspiration", json={}).status_code == 409
+    client.network.answer = {"title": "The sound", "narration": "You move onward."}
+    assert send(client, cid, "", roll_id=rid).status_code == 200
+    verified = json.loads(json.loads(client.network.generations[-1].content)["messages"][-1]["content"])["verified_roll"]
+    assert verified["result"] == final["result"]

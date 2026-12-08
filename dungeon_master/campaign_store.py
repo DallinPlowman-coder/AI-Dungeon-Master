@@ -65,6 +65,12 @@ class CampaignStore:
             db.execute("""CREATE TRIGGER IF NOT EXISTS immutable_rules_version BEFORE UPDATE OF rules_version ON campaigns
                           WHEN NEW.rules_version IS NOT OLD.rules_version
                           BEGIN SELECT RAISE(ABORT, 'Campaign rules_version is immutable'); END""")
+            if "bg3_inspiration" not in {row["name"] for row in db.execute("PRAGMA table_info(campaigns)")}:
+                db.execute("""ALTER TABLE campaigns ADD COLUMN bg3_inspiration INTEGER NOT NULL DEFAULT 0
+                              CHECK (bg3_inspiration IN (0, 1))""")
+            db.execute("""CREATE TRIGGER IF NOT EXISTS immutable_bg3_inspiration BEFORE UPDATE OF bg3_inspiration ON campaigns
+                          WHEN NEW.bg3_inspiration IS NOT OLD.bg3_inspiration
+                          BEGIN SELECT RAISE(ABORT, 'Campaign inspiration mode is immutable'); END""")
             self.alignment.initialize(db)
             self.dice.initialize(db)
             self.battle.initialize(db)
@@ -74,6 +80,7 @@ class CampaignStore:
         if row is None:
             return None
         result = dict(row)
+        result["bg3_inspiration"] = bool(result["bg3_inspiration"])
         result["character"] = json.loads(result.pop("character_json"))
         result["plan"] = json.loads(result.pop("plan_json") or "null")
         return result
@@ -101,16 +108,16 @@ class CampaignStore:
             # Foreign keys remove only this save's records; source books remain in Materials.
             return db.execute("DELETE FROM campaigns WHERE id = ?", (campaign_id,)).rowcount == 1
 
-    def create(self, name, book, rule_set_id=None, *, rules_version="srd-5.1"):
+    def create(self, name, book, rule_set_id=None, *, rules_version="srd-5.1", bg3_inspiration=False):
         campaign_id, stamp = str(uuid.uuid4()), now()
         with self.db.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if rule_set_id is not None:
                 self.rule_sets.require_ready(rule_set_id, db)
             db.execute("""INSERT INTO campaigns (id, name, source_book_id, source_title, source_sha256,
-                character_json, created_at, updated_at, rule_set_id, rules_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                character_json, created_at, updated_at, rule_set_id, rules_version, bg3_inspiration) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (campaign_id, name, book["id"], book["title"], book["sha256"],
-                 CharacterSheet().model_dump_json(), stamp, stamp, rule_set_id, rules_version))
+                 CharacterSheet().model_dump_json(), stamp, stamp, rule_set_id, rules_version, bg3_inspiration))
             self.alignment.create(db, campaign_id, 1)
         return campaign_id
 
@@ -130,6 +137,12 @@ class CampaignStore:
         with self.db.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             previous = db.execute("SELECT character_json FROM campaigns WHERE id = ?", (campaign_id,)).fetchone()
+            if previous is None:
+                return False
+            inspiration = json.loads(previous["character_json"]).get("inspiration", False)
+            if "inspiration" in sheet.model_fields_set and sheet.inspiration != inspiration:
+                return False
+            sheet.inspiration = inspiration
             saved = db.execute("""UPDATE campaigns SET character_json = ?, character_revision = character_revision + 1,
                 updated_at = ? WHERE id = ? AND (? IS NULL OR character_revision = ?)""",
                 (sheet.model_dump_json(), now(), campaign_id, expected_revision, expected_revision)).rowcount == 1
@@ -185,7 +198,7 @@ class CampaignStore:
             db.execute("BEGIN IMMEDIATE")
             return self._save_npc(db, campaign_id, memory)
 
-    def turn(self, campaign_id, update: TurnUpdate, connection=None):
+    def turn(self, campaign_id, update: TurnUpdate, connection=None, *, roll_breakdown=None):
         # The log, stats, NPC memory, and milestone changes commit together.
         with (self.db.connect() if connection is None else nullcontext(connection)) as db:
             if connection is None:
@@ -243,7 +256,7 @@ class CampaignStore:
                 (sheet.model_dump_json(), json.dumps(plan) if plan else None, now(), int(bool(update.character_changes)), campaign_id))
             self.alignment.queue(db, campaign_id, json.loads(row["character_json"])["level"], sheet)
             for request in update.roll_requests:
-                self.dice.queue(db, campaign_id, request, source_event_id=event_id)
+                self.dice.queue(db, campaign_id, request, source_event_id=event_id, breakdown=roll_breakdown)
             if update.battle_update is not None:
                 self.battle.apply(campaign_id, update.battle_update, db=db)
             return {"event_id":event_id, "duplicate":False}
@@ -288,6 +301,8 @@ class CampaignStore:
         campaign["derived"] = {**sheet.derived(), "effective_speed": exhaustion.speed(sheet.speed),
                                "effective_hp_max": exhaustion.maximum_hp(sheet.hp_max), "dead_from_exhaustion": exhaustion.dead}
         campaign["rolls"] = self.dice.list(campaign_id, dm=dm)
+        if not dm:
+            campaign["roller"] = self.dice.active(campaign_id)
         campaign["battle"] = self.battle.snapshot(campaign_id, character=campaign["character"])
         if hasattr(self, "ai"):
             campaign["ai"] = self.ai.public_state(campaign_id)

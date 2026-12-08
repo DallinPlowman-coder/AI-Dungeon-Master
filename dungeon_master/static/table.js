@@ -5,6 +5,7 @@ let tableMediaPromise = null;
 const abilityNames = {strength:"STR", dexterity:"DEX", constitution:"CON", intelligence:"INT", wisdom:"WIS", charisma:"CHA"};
 
 function openCampaignDocs(tab = "character") {
+  if (current?.roller) return;
   switchTab(tab);
   q("#records-title").textContent = current?.name || "Campaign docs";
   if (!q("#records-dialog").open) q("#records-dialog").showModal();
@@ -90,7 +91,7 @@ function renderTable() {
   const feed = q("#story-feed"), follow = tableFeedKey === null || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
   const scroll = feed.scrollTop;
   tableFeedKey = key;
-  feed.innerHTML = current.events.length ? current.events.map((event) => `<article class="story-entry"><span class="story-entry-mark" aria-hidden="true">✧</span><div><div class="story-entry-meta"><span>Session ${event.session}</span><span aria-hidden="true">·</span><span>${esc(event.kind)}</span>${event.world_time ? `<span aria-hidden="true">·</span><span>${esc(event.world_time)}</span>` : ""}</div><h2>${esc(event.title)}</h2>${dialogue.get(event.id)?.message ? `<div class="player-action">${esc(dialogue.get(event.id).message)}</div>` : ""}<p>${esc(event.summary)}</p>${dialogue.has(event.id) ? `<div class="dm-model-credit">Dungeon Master · ${esc(dialogue.get(event.id).model)}</div>` : ""}${typeof renderDiceEvent === "function" ? renderDiceEvent(event) : ""}${event.details ? `<details><summary>Read the full scene</summary><p>${esc(event.details)}</p></details>` : ""}</div></article>`).join("") : '<div class="story-empty"><span aria-hidden="true">✧</span><h2>Every story begins somewhere.</h2><p>Your recorded scenes and choices will appear here. Choose your AI model, then describe your first action below. Journal mode is available for manual entries.</p></div>';
+  feed.innerHTML = current.events.length ? current.events.map((event) => `<article class="story-entry"><span class="story-entry-mark" aria-hidden="true">✧</span><div><div class="story-entry-meta"><span>Session ${event.session}</span><span aria-hidden="true">·</span><span>${esc(event.kind)}</span>${event.world_time ? `<span aria-hidden="true">·</span><span>${esc(event.world_time)}</span>` : ""}</div><h2>${esc(event.title)}</h2>${dialogue.get(event.id)?.message ? `<div class="player-action">${esc(dialogue.get(event.id).message)}</div>` : ""}<p>${esc(event.summary)}</p>${dialogue.has(event.id) ? `<div class="dm-model-credit">Dungeon Master · ${esc(dialogue.get(event.id).model)}</div>` : ""}${event.details ? `<details><summary>Read the full scene</summary><p>${esc(event.details)}</p></details>` : ""}</div></article>`).join("") : '<div class="story-empty"><span aria-hidden="true">✧</span><h2>Every story begins somewhere.</h2><p>Your recorded scenes and choices will appear here. Choose your AI model, then describe your first action below. Journal mode is available for manual entries.</p></div>';
   feed.scrollTop = follow ? feed.scrollHeight : scroll;
 }
 q("#battle-map").addEventListener("toggle", () => {

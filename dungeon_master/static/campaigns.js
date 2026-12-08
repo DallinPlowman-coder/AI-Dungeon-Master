@@ -58,7 +58,7 @@ function renderCharacter() {
       ${field("armor_class", c.armor_class, {type:"number", min:0, max:100})}${field("speed", c.speed, {label:"Speed (feet)", type:"number", min:0, max:1000})}${field("initiative_bonus", c.initiative_bonus ?? "", {label:"Initiative override", type:"number", min:-30, max:50, placeholder:`Automatic: ${bonus(d.initiative)}`})}
       ${field("proficiency_bonus", c.proficiency_bonus, {type:"number", min:0, max:12})}${field("experience", c.experience, {type:"number", min:0})}${field("hit_dice", c.hit_dice)}
       ${field("death_save_successes", c.death_save_successes, {type:"number", min:0, max:3})}${field("death_save_failures", c.death_save_failures, {type:"number", min:0, max:3})}${field("exhaustion", c.exhaustion ?? 0, {label:"Exhaustion level", type:"number", min:0, max:6})}${field("conditions", c.conditions.join(", "), {label:"Conditions (comma-separated)"})}
-    </div><div class="check-row"><label><input type="checkbox" name="inspiration" ${c.inspiration ? "checked" : ""}> Inspiration</label></div><p class="form-help muted">Passive perception: ${d.passive_perception}. Proficiency and initiative can be adjusted for your rules.</p></div>
+    </div><div class="check-row"><p class="muted">Inspiration: ${c.inspiration ? "Available" : "None"}</p></div><p class="form-help muted">Passive perception: ${d.passive_perception}. Proficiency and initiative can be adjusted for your rules.</p></div>
     <details class="record-group"><summary>Saving throws &amp; skill training</summary><h3>Saving throw proficiencies</h3><div class="check-row">${abilities.map((ability) => `<label><input type="checkbox" data-save="${ability}" ${c.saving_throw_proficiencies.includes(ability) ? "checked" : ""}> ${title(ability)} (${bonus(d.saving_throws[ability])})</label>`).join("")}</div><h3>Skills</h3><div class="skill-grid">${skills.map((skill) => `<div class="skill-choice"><span>${skill} (${bonus(d.skills[skill])})</span><div><label><input type="checkbox" data-skill="${skill}" ${c.skill_proficiencies.includes(skill) ? "checked" : ""}> Trained</label><label><input type="checkbox" data-expertise="${skill}" ${c.skill_expertise.includes(skill) ? "checked" : ""}> Expert</label></div></div>`).join("")}</div></details>
     <details class="record-group"><summary>Spellcasting, equipment &amp; character details</summary><div class="form-grid"><label>Spellcasting ability<select name="spellcasting_ability"><option value="">None</option>${abilities.map((ability) => `<option value="${ability}" ${c.spellcasting_ability === ability ? "selected" : ""}>${title(ability)}</option>`).join("")}</select></label><label>Spell slots: level, total, used<textarea name="spell_slots" rows="3" placeholder="1, 4, 2">${c.spell_slots.map((slot) => `${slot.level}, ${slot.total}, ${slot.used}`).join("\n")}</textarea></label></div><div class="character-text-grid">${textFields.map((key) => `<label>${title(key)}<textarea name="${key}" rows="3" maxlength="12000">${esc(c[key])}</textarea></label>`).join("")}</div></details>`;
   if (typeof renderTableCharacter === "function") renderTableCharacter();
@@ -120,6 +120,7 @@ q("#create-campaign-form").addEventListener("submit", async (event) => {
   try {
     const values = Object.fromEntries(new FormData(event.target));
     values.rule_set_id ||= null;
+    values.bg3_inspiration = values.bg3_inspiration === "on";
     const campaign = await write("/api/campaigns", values);
     q("#create-panel").hidden = true; event.target.reset();
     await refreshCampaignList(); q("#active-campaign").value = campaign.id;
@@ -161,7 +162,7 @@ q("#character-form").addEventListener("submit", async (event) => {
     for (const key of ["level", "hp_current", "hp_max", "temp_hp", "armor_class", "speed", "proficiency_bonus", "experience", "death_save_successes", "death_save_failures", "exhaustion"]) sheet[key] = Number(form.get(key));
     sheet.initiative_bonus = form.get("initiative_bonus") === "" ? null : Number(form.get("initiative_bonus"));
     sheet.abilities = Object.fromEntries(abilities.map((ability) => [ability, Number(form.get(`ability-${ability}`))]));
-    sheet.inspiration = form.has("inspiration"); sheet.conditions = String(form.get("conditions")).split(",").map((item) => item.trim()).filter(Boolean);
+    sheet.conditions = String(form.get("conditions")).split(",").map((item) => item.trim()).filter(Boolean);
     sheet.saving_throw_proficiencies = [...event.target.querySelectorAll("[data-save]:checked")].map((input) => input.dataset.save);
     sheet.skill_proficiencies = [...event.target.querySelectorAll("[data-skill]:checked")].map((input) => input.dataset.skill);
     sheet.skill_expertise = [...event.target.querySelectorAll("[data-expertise]:checked")].map((input) => input.dataset.expertise);
@@ -276,7 +277,7 @@ async function poll() {
       q("#active-campaign").value = id;
       await loadCampaign(id, true);
       const tab = params.get("docs");
-      if (["character", "log", "relationships", "plan"].includes(tab)) openCampaignDocs(tab);
+      if (!current?.roller && ["character", "log", "relationships", "plan"].includes(tab)) openCampaignDocs(tab);
     } else await showCreate();
   }
   catch (error) { announce(error.message, true); }

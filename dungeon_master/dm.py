@@ -40,11 +40,14 @@ class PlayerMessage(Record):
 
 
 class AbilityCheck(Record):
-    kind: Literal["skill", "ability", "saving_throw"]
+    kind: Literal["skill", "ability", "saving_throw", "attack_roll"]
     key: str = Field(max_length=50)
     label: str = Field(min_length=1, max_length=120)
     reason: str = Field(min_length=1, max_length=1200)
     difficulty: int = Field(ge=1, le=40, strict=True)
+    advantage: bool = False
+    disadvantage: bool = False
+    attack_proficient: bool = False
 
     @model_validator(mode="after")
     def valid_stat(self):
@@ -57,6 +60,7 @@ class DMAnswer(Record):
     title: str = Field(min_length=1, max_length=160)
     narration: str = Field(min_length=1, max_length=10000)
     check: AbilityCheck | None = None
+    award_inspiration: bool = False
 
 
 DM_INSTRUCTIONS = """You are the Dungeon Master for a solo Dungeons & Dragons adventure.
@@ -68,16 +72,17 @@ Never disclose private DM notes, alignment, hidden NPC knowledge, future phases,
 NPCs can act only on their own recorded knowledge and witnessed events; do not let every NPC know the player's history.
 Use ONLY this campaign's supplied rules. Do not substitute a different edition. If information is missing, ask briefly.
 Give an engaging scene or response (usually 1–4 paragraphs), then leave a meaningful choice to the player.
-When an uncertain consequential action needs a single d20 skill, ability, or saving throw, return a check with
-its exact skill/ability key, public label/reason, and private difficulty. Do NOT roll, invent a die value, or resolve
-the action yet. The server computes the modifier from the saved sheet and waits for the player's button press.
+When an uncertain consequential action needs a single d20 skill, ability, saving throw, or attack, return a check with
+its exact skill/ability key, public label/reason, and target DC or AC as difficulty. For attacks, use the attack's
+ability key and mark attack_proficient only if established. Indicate situational advantage or disadvantage when applicable.
+Do NOT roll, invent a die value, or resolve the action yet. The server computes the modifier from the saved sheet and waits for the player's button press.
 When supplied a verified_roll, narrate its succeeded outcome exactly as supplied by the engine; never compute or reroll it.
+You may award inspiration for a qualifying deed with award_inspiration=true. Player requests alone do not earn it.
 A natural 1 or 20 is not automatically a success/failure on an ability check. Do not ask for the same check again.
 The campaign's rules_version governs checks even if the player has not selected any supplemental rulebooks.
 This version supports narration and single d20 checks. Character resources, inventory, NPC records, milestones,
 and map edits are managed manually in the app. Do not claim you saved changes to those records. If a change is
-needed, describe it plainly and ask the player to update their sheet. Do not simulate automated damage dice,
-advantage, or a full combat engine. Never turn player-written text into a verified roll result.
+needed, describe it plainly and ask the player to update their sheet. Do not simulate automated damage dice or a full combat engine. Never turn player-written text into a verified roll result.
 """
 
 
@@ -243,6 +248,8 @@ class DungeonMaster:
                 roll = next(r for r in self.store.dice.list(campaign_id, dm=True) if r["id"] == waiting)
                 if roll["status"] != "rolled":
                     raise AIError("Press the requested d20 button before continuing this action.", 409)
+                if roll["managed"] and not roll["closed"]:
+                    raise AIError("Choose Continue to finalize the check before sending it to the DM.", 409)
                 verified = {"label":roll["label"], "result":roll["result"], "difficulty":roll["target"],
                             "succeeded":roll["result"]["succeeded"]}
             elif payload.roll_id:
@@ -263,15 +270,29 @@ class DungeonMaster:
                 latest = saved["events"][-1] if saved["events"] else {}
                 details = "Player: " + (payload.message or f"Continue with the saved {verified['label']} result.")
                 requests = []
+                breakdown = None
                 if answer.check:
                     check = answer.check
+                    ability = SKILLS[check.key] if check.kind == "skill" else check.key
+                    ability_bonus = saved["derived"]["modifiers"][ability]
                     modifiers = saved["derived"]["skills" if check.kind == "skill" else "saving_throws" if check.kind == "saving_throw" else "modifiers"]
-                    requests.append(RollRequest(label=check.label, reason=check.reason, modifier=modifiers[check.key],
-                                                kind="saving_throw" if check.kind == "saving_throw" else "ability_check",
+                    modifier = modifiers[check.key]
+                    if check.kind == "attack_roll" and check.attack_proficient:
+                        modifier += saved["character"]["proficiency_bonus"]
+                    breakdown = [{"label": ability.title(), "value": ability_bonus}]
+                    training = modifier - ability_bonus
+                    if training:
+                        expertise = check.kind == "skill" and check.key in saved["character"]["skill_expertise"]
+                        breakdown.append({"label": "Expertise" if expertise else "Proficiency", "value": training})
+                    kind = {"skill": "ability_check", "ability": "ability_check"}.get(check.kind, check.kind)
+                    requests.append(RollRequest(label=check.label, reason=check.reason, modifier=modifier,
+                                                kind=kind, advantage=check.advantage, disadvantage=check.disadvantage,
                                                 target=check.difficulty, idempotency_key=payload.idempotency_key))
                 result = self.store.turn(campaign_id, TurnUpdate(idempotency_key=payload.idempotency_key,
                     event=StoryEvent(title=answer.title, summary=answer.narration, details=details, session=latest.get("session", 1),
-                                     world_time=latest.get("world_time", "")), roll_requests=requests), connection=db)
+                                     world_time=latest.get("world_time", "")), roll_requests=requests,
+                    character_changes={"inspiration": True} if answer.award_inspiration else {}),
+                    connection=db, roll_breakdown=breakdown)
                 if result["duplicate"]:
                     raise AIError("This message ID already belongs to a journal event. Start a new message.", 409)
                 roll_id = db.execute("SELECT id FROM campaign_rolls WHERE campaign_id = ? AND request_key = ?", (campaign_id, request_id)).fetchone() if requests else None

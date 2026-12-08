@@ -167,6 +167,11 @@ class RollPress(Record):
     faces: list[Annotated[int, Field(ge=1, le=20, strict=True)]] | None = Field(None, min_length=1, max_length=2)
 
 
+class InspirationSpend(Record):
+    die_index: int | None = Field(None, ge=0, le=1, strict=True)
+    face: int | None = Field(None, ge=1, le=20, strict=True)
+
+
 class TurnUpdate(Record):
     event: StoryEvent
     idempotency_key: UUID = Field(default_factory=uuid4)
@@ -188,6 +193,7 @@ class CreateCampaign(Record):
     source_book_id: UUID
     rule_set_id: UUID | None = None
     rules_version: RulesVersion = "srd-5.1"
+    bg3_inspiration: bool = Field(False, strict=True)
 
 
 class ReadingDigest(Record):

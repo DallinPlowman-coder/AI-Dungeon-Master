@@ -91,17 +91,11 @@ This remains a local, single-user application. The DM/player split prevents acci
 
 Choose **SRD 5.1 (2014)** or **SRD 5.2.1 (2024)** when creating a campaign. The save keeps that edition permanently. Older saves and creation requests that omit `rules_version` use SRD 5.1. Uploaded rulebook groups remain selectable separately.
 
-The **Roll d20** shortcut handles the next pending request or makes a free roll. To request a test, use **Campaign docs → Campaign log → Request a player d20 roll**. The engine locks the target, effective modifier, and roll mode before the player chooses digital or physical dice. Advantage and disadvantage cancel. Attack rolls apply natural 1 and 20 outcomes. Ability checks and saves compare the total to the DC.
+The table opens the dice modal automatically after the AI DM requests a check and the engine saves its target, modifier breakdown, and advantage state. Click a die, press Space, or enter physical faces. The server resolves the check and saves the faces. Refreshing restores the open check. **Continue** closes it, records the final outcome in the journal, and sends that outcome to the DM.
 
-For example, submit this to `POST /api/campaigns/{id}/rolls`, or include it in the `roll_requests` array of a turn:
+SRD 5.1 Inspiration grants advantage before the roll. SRD 5.2.1 Heroic Inspiration replaces one die after the roll, then the engine evaluates the resulting faces. Enable **BG3-style inspiration** at campaign creation to use the reroll rule in an SRD 5.1 campaign. The DM awards Inspiration during play, and spending it removes it from the saved sheet.
 
-```json
-{"label": "Dexterity check", "kind": "ability_check", "target": 15, "modifier": 5}
-```
-
-Send `{}` to `POST /api/campaigns/{id}/rolls/{roll_id}/roll` for digital dice or `{"faces":[6]}` for a physical die. Advantage or disadvantage requires both raw faces. The result and journal entry commit together. A retry returns the saved roll. In this example a 6 totals 11 and misses.
-
-Checks use the saved character's exhaustion level when queued. The engine computes effective speed and maximum HP from the base sheet and rejects tests at exhaustion level 6. For initiative, use `kind: "initiative"`, omit the target, and supply `surprised: true` if applicable. The result records the first round the creature can act. The battle map still tracks turn order manually.
+The journal API also accepts standalone dice requests and initiative tests. These entries stay separate from the automatic AI check modal. Exhaustion applies when the check is locked. For initiative, use `kind: "initiative"`, omit the target, and set `surprised: true` when applicable. The result records the first round the creature can act. Battle map turn order remains manual.
 
 ### Tactical battle map
 

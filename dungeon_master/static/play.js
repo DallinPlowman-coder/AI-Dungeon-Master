@@ -19,14 +19,14 @@ function renderDMComposer() {
   q("#table-entry").placeholder = play ? "What do you do? Speak, explore, or try something unexpected…" : "Write your next chapter…";
   q("#table-entry-label").textContent = play ? "Your action for the AI Dungeon Master" : "Write a campaign journal entry";
   q(".composer-send").setAttribute("aria-label", play ? "Send action to Dungeon Master" : "Save journal entry");
-  q(".composer-send").disabled = busy || (play && !chosen);
+  q(".composer-send").disabled = busy || (play && (!chosen || Boolean(current.ai?.awaiting_roll_id)));
   q("#composer-caption-mode").textContent = play ? chosen ? `AI DM · ${current.ai.model}` : "Choose an AI model to start playing." : "Journal mode · Entries save to your campaign log.";
   q("#table-story-mode").textContent = play ? "AI Dungeon Master" : "Campaign journal";
   q("#dm-turn-status").textContent = busy ? "Your DM is thinking… This turn will save when the full response is ready." : "";
   q("#dm-turn-status").hidden = !busy;
   q("#dm-play-limit").hidden = !play;
   const roll = current.rolls?.find((r) => r.id === current.ai?.awaiting_roll_id);
-  q("#continue-dm-roll").hidden = !play || roll?.status !== "rolled";
+  q("#continue-dm-roll").hidden = !play || Boolean(current.roller) || roll?.status !== "rolled";
   q("#continue-dm-roll").disabled = busy || !chosen;
 }
 q("#table-mode").addEventListener("change", () => { if (current) localStorage.setItem(`dm-play-mode:${current.id}`, q("#table-mode").value); renderDMComposer(); });
