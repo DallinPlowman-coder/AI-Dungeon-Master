@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" shape-rendering="crispEdges">
+  <g fill="none" stroke="#78451c">
+    <path d="M1 1H47V47H1Z" stroke-width="2"/>
+    <path d="M5 5H43V43H5Z"/>
+    <path id="knot" d="M2 14H10V10H14V2M4 7H7V4" stroke-width="2"/>
+    <use href="#knot" transform="rotate(90 24 24)"/>
+    <use href="#knot" transform="rotate(180 24 24)"/>
+    <use href="#knot" transform="rotate(270 24 24)"/>
+  </g>
+</svg>

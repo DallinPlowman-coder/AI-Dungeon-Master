@@ -1,0 +1,191 @@
+/* Adventure theme. Keep assets alongside the stylesheet for wheel packaging. */
+@font-face {
+  font-family:Cinzel;
+  src:url("Cinzel.ttf") format("truetype");
+  font-weight:400 900;
+  font-display:swap;
+}
+:root {
+  --bg:#201913;
+  --surface:#30241b;
+  --surface2:#403021;
+  --border:#775734;
+  --text:#fff1d1;
+  --muted:#d7c4a6;
+  --gold:#ffda87;
+  --red:#ff9686;
+  --radius:2px;
+  --paper:url("parchment.png");
+  --display:Cinzel,Georgia,serif;
+  --frame:inset 0 0 0 3px #25190f,inset 0 0 0 4px #b78b49,0 4px 8px #160b0540;
+  font-family:Georgia,serif;
+}
+body:is(.portal-page,.tabletop-page) {
+  min-width:0;
+  background:var(--paper),#2b221c;
+  background-blend-mode:multiply;
+}
+body :is(h1,h2,h3,.eyebrow,.section-index,.portal-brand,.portal-nav a) {
+  font-family:var(--display);
+  font-weight:700;
+}
+body :is(.portal-header,.table-header) {
+  background:#151318;
+  border-bottom:3px double #b68a48;
+}
+.portal-header { min-height:74px; padding-block:13px; flex-wrap:wrap; gap:12px }
+.portal-brand { color:var(--gold); font-size:14px; letter-spacing:1px }
+.portal-brand small { font-size:8px; color:#dcc39b }
+.portal-nav { flex-wrap:wrap; justify-content:center; gap:3px }
+.portal-nav a { color:#f5e4c6; font-size:13px; border-radius:0; padding:10px 12px }
+.portal-nav a:is(:hover,[aria-current=page]) { background:#382817; border-color:#ad813e; color:var(--gold) }
+.portal-local { font-size:13px; color:#e4d2b1 }
+.portal-local i { width:7px; height:7px; background:#b6c984 }
+body :is(.collection-card,.connection-card,.record-panel,.campaign-folio,.save-card,.home-tool,.character-rail,.campaign-ai-panel,dialog) {
+  border:1px solid #dbb369;
+  border-radius:2px;
+  background:var(--paper),#392b22;
+  background-blend-mode:multiply;
+  box-shadow:var(--frame);
+  color:var(--text);
+}
+dialog::backdrop { background:#0e0909cb }
+body :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),textarea,select) {
+  background:#1d1510;
+  border-color:#b28b54;
+  border-radius:2px;
+  color:#fff2d1;
+  font-family:Georgia,serif;
+  box-shadow:inset 0 2px 5px #0006;
+}
+body ::placeholder { color:#c6b192 }
+input { accent-color:#da993e }
+body :is(.secondary-button,.icon-button,.game-button,.primary-button,.dice-actions button) {
+  color:#ffe4a3;
+  background:linear-gradient(#503622,#2f2017);
+  border:1px solid #d7a75a;
+  border-radius:2px;
+  box-shadow:inset 0 0 0 2px #221610,inset 0 0 0 3px #af8043,0 2px #100c09;
+  font-family:var(--display);
+  font-weight:700;
+}
+body :is(.game-button:not(.game-button-outline),.primary-button,.hero-actions .game-button) {
+  color:#2a180e;
+  background:linear-gradient(#ffdf85,#d89b40);
+  border-color:#442514;
+}
+body .game-button { font-size:13px }
+body :is(.game-button.game-button-danger,.secondary-button.danger) {
+  background:#761e19;
+  color:#fff1cc;
+}
+body .campaign-delete-button { color:#ffa89a; font-size:12px }
+body .die-solid { fill:#791e19; stroke:#ffd87f }
+body .die-center { fill:#a53923; stroke:#ffdb89 }
+body .die-facets { stroke:#ffda8c; opacity:1 }
+body .dice-chips span { background:#261913; border-radius:2px }
+body :focus-visible { outline:3px solid #ffe692!important; outline-offset:3px; box-shadow:0 0 0 7px #331a0d!important }
+
+/* Title screen */
+body.home-page:has(#home-view:not([hidden])) {
+  background:var(--paper),radial-gradient(ellipse,#fff3c8,#e6bd78);
+  background-blend-mode:multiply;
+}
+.home-page .portal-main { max-width:none; width:100%; padding:0 }
+.home-hero {
+  display:flex;
+  justify-content:center;
+  min-height:clamp(420px,32vw,620px);
+  padding:38px 3%;
+  background:linear-gradient(90deg,#0c0b18aa,transparent 64%),url("adventure.png") center/100% 100% no-repeat;
+  image-rendering:pixelated;
+  border-bottom:6px double #cf9f53;
+  box-shadow:0 4px 12px #351e1366;
+}
+.hero-copy { text-align:center; width:49%; margin-right:44%; text-shadow:0 2px 4px #09060c }
+.hero-copy .eyebrow { color:#ffda91; font: bold 12px monospace; letter-spacing:3px }
+.hero-copy h1 {
+  font:900 clamp(42px,5.4vw,100px)/1 var(--display);
+  letter-spacing:-.04em;
+  color:#ffdf8e;
+  text-transform:uppercase;
+  text-shadow:0 2px #a65820,0 4px #6d3316,0 6px #1e1010,0 8px 15px #040208;
+}
+.hero-copy p { color:#ffebc8; font:italic 19px/1.5 Georgia,serif; margin:auto }
+.hero-actions { justify-content:center }
+.hero-actions .game-button { font-size:17px; gap:12px; padding:15px 24px; text-shadow:none }
+.hero-actions small { font: bold 13px Georgia,serif; border-left:1px solid #82531c; padding-left:12px }
+.hero-actions #continue-campaign:not([hidden]) + button { background:#372219; color:var(--gold); border-color:#e4b767 }
+.save-section,.home-tools,.portal-footer,#documents-view,.home-page .portal-main>.banner {
+  width:min(1120px,92%);
+  margin-inline:auto;
+}
+.save-section { margin-top:34px; color:#321e10 }
+.save-section .section-index,.home-tool .section-index { color:#80421c; font:bold 11px monospace; letter-spacing:2px }
+.portal-section-heading h2 { font-size:30px; margin-top:4px }
+.portal-count { background:#542715; color:#ffe299; border:1px solid #976129; font:bold 15px Georgia,serif }
+.section-aside { color:#674224; font-size:16px }
+.portal-section-heading::after {
+  content:"◆";
+  flex:1;
+  text-align:center;
+  align-self:center;
+  color:#82451c;
+  background:linear-gradient(#996630,#996630) center/100% 1px no-repeat;
+}
+.section-aside { order:1 }
+.save-grid .save-new,.home-tools .home-tool {
+  background:var(--paper),#ffedbc;
+  background-blend-mode:multiply;
+  border:4px double #88531f;
+  border-radius:0;
+  box-shadow:inset 0 0 22px #a4652444,0 3px 0 #83532655;
+  color:#42210f;
+}
+.save-new:only-child { grid-column:1/-1; min-height:140px; display:grid; grid-template-columns:auto auto; gap:5px 20px; align-content:center; text-align:left }
+.save-new:only-child>span { grid-row:span 2 }
+.save-new>span,.home-tool .tool-icon { color:#ffde91; background:#682618; border:3px double #dfa658; border-radius:2px; width:46px; height:46px; margin:0 }
+.save-new strong,.home-tool h2 { color:#40200f; font:700 21px var(--display) }
+.save-new small,.home-tool p,.home-tool small,.home-tool .tool-arrow { color:#654024; font-size:15px }
+.home-tools { margin-top:20px }
+.home-tool:hover,.save-grid .save-new:hover { border-color:#632410; filter:brightness(1.05) }
+#home-view .save-card { color:var(--text) }
+#home-view .portal-empty,#home-view .portal-loading,#home-view:not([hidden])~.portal-footer { color:#452a13 }
+.new-save-dialog :is(input,select),.new-save-dialog form>label,.new-save-dialog>p { font-size:15px; color:var(--text) }
+.new-save-dialog input[type=checkbox] { width:auto; display:inline }
+@media(max-width:880px) {
+  .portal-header { justify-content:center }
+  .portal-brand { margin:0 }
+  .portal-nav a { font-size:11px; padding:9px 6px }
+  .hero-copy { width:56%; margin-right:40% }
+  .hero-actions .game-button { font-size:15px; padding:13px 17px }
+}
+@media(max-width:680px) {
+  .portal-header { padding:12px 5px }
+  .home-hero {
+    background:linear-gradient(transparent 24%,#0c0b18 54%),url("adventure.png") 85% top/850px 274px no-repeat,#0c0b18;
+    padding:192px 10px 30px;
+  }
+  .hero-copy { width:100%; margin:0 }
+  .hero-copy h1 { font-size:clamp(36px,12vw,56px) }
+  .portal-section-heading h2 { font-size:23px }
+  .save-new:only-child { padding:16px; gap:6px 12px }
+  .save-new strong,.home-tool h2 { font-size:17px }
+  .home-tool .tool-icon { flex-shrink:0 }
+  .save-actions,.new-save-actions { flex-wrap:wrap }
+  .section-aside { display:none }
+}
+
+.save-grid .save-new,.home-tools .home-tool {
+  border-image:url("adventure-frame.svg") 16 / 16px;
+}
+.home-tool .tool-icon { display:grid; place-items:center }
+.hero-actions button span {
+  font-size:0;
+  border-block:7px solid transparent;
+  border-left:11px solid currentColor;
+}
+@media(max-width:420px) {
+  .portal-nav { display:grid; grid-template-columns:1fr 1fr; text-align:center }
+  .portal-nav a { padding:6px }
+}
