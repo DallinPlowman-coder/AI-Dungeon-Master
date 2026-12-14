@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/static/home.css">
   <link rel="stylesheet" href="/static/rulesets.css">
   <script src="/static/home.js?v=locked-roller-1" defer></script>
+  <link rel="stylesheet" href="/static/adventure.css">
 </head>
 <body class="portal-page home-page">
   <header class="portal-header">
@@ -22,15 +23,19 @@
     <div id="portal-notice" class="banner" role="status" hidden></div>
     <section id="home-view" aria-labelledby="home-title">
       <div class="home-hero">
-        <div class="hero-copy"><span class="eyebrow">THE TABLE IS YOURS</span><h1 id="home-title">Every save.<br>A different <em>story.</em></h1><p>Pick up where you left off, or step into a new world.<br>Your Dungeon Master is waiting.</p><div class="hero-actions"><a id="continue-campaign" class="game-button" hidden>Continue adventure <span aria-hidden="true">→</span></a><button type="button" class="game-button game-button-outline" data-new-campaign><span aria-hidden="true">＋</span> New campaign</button></div></div>
-        <div class="hero-art" aria-hidden="true"><svg viewBox="0 0 400 340"><defs><radialGradient id="hero-glow"><stop stop-color="#7b485c" stop-opacity=".35"/><stop offset="1" stop-color="#7b485c" stop-opacity="0"/></radialGradient></defs><ellipse cx="205" cy="173" rx="194" ry="165" fill="url(#hero-glow)"/><g class="hero-orbits"><circle cx="205" cy="162" r="110"/><circle cx="205" cy="162" r="128"/><path d="M205 18v28m0 232v28M61 162h28m232 0h28M103 60l20 20m164 164 20 20M103 264l20-20M287 80l20-20"/><path d="M96 244 50 278h310l-46-34M75 292h260M108 306h194"/></g><g class="hero-die"><path d="m205 62 87 50v100l-87 50-87-50V112Z"/><path d="m205 62-47 75 47 125 47-125-134-25 87 150 87-150-134 25h94l-134 75h174L205 62Z"/><path class="hero-die-center" d="m158 137 94 0-47 75Z"/></g><g class="hero-stars"><path d="m64 105 3 8 8 3-8 3-3 8-3-8-8-3 8-3ZM330 65l3 8 8 3-8 3-3 8-3-8-8-3 8-3ZM337 223l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z"/><circle cx="104" cy="30" r="2"/><circle cx="356" cy="160" r="2"/><circle cx="49" cy="221" r="2"/></g></svg><span>ONE PLAYER. ENDLESS POSSIBILITIES.</span></div>
+        <div class="hero-copy">
+          <span class="eyebrow">✦ &nbsp; THE TABLE IS YOURS &nbsp; ✦</span>
+          <h1 id="home-title">AI Dungeon<br>Master</h1>
+          <p>Every save. A different story.</p>
+          <div class="hero-actions"><a id="continue-campaign" class="game-button" hidden>Continue adventure <span aria-hidden="true">→</span></a><button type="button" class="game-button game-button-outline" data-new-campaign><span aria-hidden="true">▶</span> Press Start <small>New campaign</small></button></div></div>
+
       </div>
       <section class="save-section" aria-labelledby="saves-title">
         <div class="portal-section-heading"><div><span class="section-index">CHOOSE YOUR SAVE FILE</span><h2 id="saves-title">Your campaigns <span id="save-count" class="portal-count">0</span></h2></div><span class="section-aside">A world worth coming back to.</span></div>
         <div id="save-list" class="save-grid" aria-live="polite"><p class="portal-loading">Opening your campaign saves…</p></div>
       </section>
       <div class="home-tools" aria-label="Campaign preparation">
-        <a class="home-tool" href="/materials"><span class="tool-icon" aria-hidden="true">↥</span><div><span class="section-index">BUILD YOUR WORLD</span><h2>Upload Materials</h2><p>Rulebooks, adventures, and a little inspiration.</p><small id="materials-summary">Rules &amp; campaign books</small></div><span class="tool-arrow" aria-hidden="true">↗</span></a>
+        <a class="home-tool" href="/materials"><span class="tool-icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 15v5h18v-5M12 16V3m-6 6 6-6 6 6"/></svg></span><div><span class="section-index">BUILD YOUR WORLD</span><h2>Upload Materials</h2><p>Rulebooks, adventures, and a little inspiration.</p><small id="materials-summary">Rules &amp; campaign books</small></div><span class="tool-arrow" aria-hidden="true">↗</span></a>
         <a class="home-tool" href="/campaign-docs"><span class="tool-icon" aria-hidden="true">▤</span><div><span class="section-index">KEEP YOUR STORY CLOSE</span><h2>Campaign Docs</h2><p>Character sheets, journals, and the people you meet.</p><small id="documents-summary">Organized by campaign</small></div><span class="tool-arrow" aria-hidden="true">↗</span></a>
       </div>
     </section>
